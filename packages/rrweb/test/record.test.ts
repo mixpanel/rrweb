@@ -11,6 +11,8 @@ import {
   IncrementalSource,
   styleSheetRuleData,
   selectionData,
+  adoptedStyleSheetData,
+  incrementalSnapshotEvent,
 } from '@rrweb/types';
 import {
   assertSnapshot,
@@ -684,6 +686,44 @@ describe('record', function (this: ISuite) {
     });
     await waitForRAF(ctx.page);
     await assertSnapshot(ctx.events);
+  });
+
+  it('does not mark adopted stylesheets as sent when the shadow host is removed in the same tick', async () => {
+    await ctx.page.evaluate(() => {
+      return new Promise((resolve) => {
+        const { rrweb, emit } = window as unknown as IWindow;
+        rrweb.record({
+          emit,
+        });
+
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync!('span { color: red; }');
+
+        const removedHost = document.createElement('div');
+        document.body.appendChild(removedHost);
+        removedHost.attachShadow({ mode: 'open' });
+        removedHost.shadowRoot!.adoptedStyleSheets = [sheet];
+        removedHost.remove();
+
+        setTimeout(() => {
+          const remountedHost = document.createElement('div');
+          document.body.appendChild(remountedHost);
+          remountedHost.attachShadow({ mode: 'open' });
+          remountedHost.shadowRoot!.adoptedStyleSheets = [sheet];
+          setTimeout(() => resolve(undefined), 50);
+        }, 50);
+      });
+    });
+    await waitForRAF(ctx.page);
+
+    const adoptedStyleSheetEvents = ctx.events.filter(
+      (event) =>
+        event.type === EventType.IncrementalSnapshot &&
+        event.data.source === IncrementalSource.AdoptedStyleSheet,
+    ) as Array<incrementalSnapshotEvent & { data: adoptedStyleSheetData }>;
+    expect(adoptedStyleSheetEvents).toHaveLength(1);
+    expect(adoptedStyleSheetEvents[0].data.id).not.toEqual(-1);
+    expect(adoptedStyleSheetEvents[0].data.styles).toHaveLength(1);
   });
 
   it('captures stylesheets in iframes with `blob:` url', async () => {

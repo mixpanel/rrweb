@@ -2073,7 +2073,8 @@ export class Replayer {
 
   private applyAdoptedStyleSheet(data: adoptedStyleSheetData) {
     const targetHost = this.mirror.getNode(data.id);
-    if (!targetHost) return;
+    // Styles are registered even when the host is missing so that later
+    // id-only adoptions of the same sheets can resolve.
     // Create StyleSheet objects which will be adopted after.
     data.styles?.forEach((style) => {
       let newStyleSheet: CSSStyleSheet | null = null;
@@ -2082,7 +2083,8 @@ export class Replayer {
        * The replayer has to get the correct host window to recreate a StyleSheetObject.
        */
       let hostWindow: IWindow | null = null;
-      if (hasShadowRoot(targetHost))
+      if (!targetHost) hostWindow = this.iframe.contentWindow as IWindow | null;
+      else if (hasShadowRoot(targetHost))
         hostWindow = targetHost.ownerDocument?.defaultView || null;
       else if (targetHost.nodeName === '#document')
         hostWindow = (targetHost as Document).defaultView;
@@ -2103,6 +2105,8 @@ export class Replayer {
         // In case some browsers don't support constructing StyleSheet.
       }
     });
+
+    if (!targetHost) return;
 
     const MAX_RETRY_TIME = 10;
     let count = 0;
