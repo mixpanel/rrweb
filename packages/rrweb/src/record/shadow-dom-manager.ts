@@ -76,13 +76,17 @@ export class ShadowDomManager {
     );
     // Defer this to avoid adoptedStyleSheet events being created before the full snapshot is created or attachShadow action is recorded.
     setTimeout(() => {
+      const hostId = this.mirror.getId(dom.host(shadowRoot));
+      // The host may be removed before this callback runs. Emitting against
+      // id -1 would mark the sheets as sent without any resolvable CSS.
       if (
+        hostId !== -1 &&
         shadowRoot.adoptedStyleSheets &&
         shadowRoot.adoptedStyleSheets.length > 0
       )
         this.bypassOptions.stylesheetManager.adoptStyleSheets(
           shadowRoot.adoptedStyleSheets,
-          this.mirror.getId(dom.host(shadowRoot)),
+          hostId,
         );
       this.restoreHandlers.push(
         initAdoptedStyleSheetObserver(
